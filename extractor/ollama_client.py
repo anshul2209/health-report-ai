@@ -1,13 +1,15 @@
 import json
 import logging
+import re
 import time
 from pathlib import Path
+from typing import Optional
 
 import requests
 
 import config
 from extractor.image_processor import load_image_as_base64
-from extractor.prompt import EXTRACTION_PROMPT
+from extractor.prompt import EXTRACTION_PROMPT, DATE_ONLY_PROMPT
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +94,29 @@ class OllamaClient:
             f"FAILED after {_RETRY_ATTEMPTS} attempts: {last_exc}", image_path, year
         )
         return {"tests": [], "error": str(last_exc)}
+
+    def get_report_year_from_image(self, image_path: Path) -> Optional[str]:
+        """Send image with date-only prompt; return 4-digit year string or None on failure."""
+        b64_image = load_image_as_base64(image_path)
+        payload = {
+            "model": self.model,
+            "messages": [
+                {"role": "user", "content": DATE_ONLY_PROMPT, "images": [b64_image]},
+            ],
+            "stream": False,
+        }
+        try:
+            response = requests.post(self.chat_url, json=payload, timeout=self.timeout)
+            response.raise_for_status()
+            raw = response.json()["message"]["content"].strip()
+            # Extract first 4-digit year (19xx or 20xx)
+            match = re.search(r"\b(19|20)\d{2}\b", raw)
+            if match:
+                return match.group(0)
+            return None
+        except Exception as exc:
+            logger.warning("Date extraction failed for %s: %s", image_path.name, exc)
+            return None
 
     @staticmethod
     def _strip_markdown_fences(text: str) -> str:

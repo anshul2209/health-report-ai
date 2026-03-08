@@ -13,7 +13,9 @@ Formatting:
 - Keep the tone conversational but precise.
 """
 
-ANOMALY_PROMPT_TEMPLATE = """The following JSON contains only the flagged or out-of-range lab test results for a patient, spanning {years}. Normal results are excluded.
+ANOMALY_PROMPT_TEMPLATE = """{patient_context}
+
+The following JSON contains only the flagged or out-of-range lab test results for a patient, spanning {years}. Normal results are excluded.
 
 ```json
 {anomaly_json}
@@ -26,7 +28,9 @@ Please provide:
 4. **Recommended follow-ups** — what the person should discuss with their doctor.
 """
 
-TREND_PROMPT_TEMPLATE = """The following JSON maps numeric lab test names to their values across multiple years for a single patient. Only tests present in 2 or more years are included.
+TREND_PROMPT_TEMPLATE = """{patient_context}
+
+The following JSON maps numeric lab test names to their values across multiple years for a single patient. Only tests present in 2 or more years are included.
 
 ```json
 {trend_json}
@@ -42,7 +46,9 @@ CHAT_CONTEXT_INSTRUCTION = """
 Answer the user's follow-up questions based on the analysis summaries above. If the question goes beyond this context, say so briefly. Do not diagnose; recommend seeing a doctor when appropriate. Keep replies concise and helpful.
 """
 
-REPORT_PROMPT_TEMPLATE = """You have two inputs: (1) flagged/out-of-range lab results by year, and (2) year-over-year trends for key metrics.
+REPORT_PROMPT_TEMPLATE = """{patient_context}
+
+You have two inputs: (1) flagged/out-of-range lab results by year, and (2) year-over-year trends for key metrics.
 
 **Flagged results (by year):**
 ```json

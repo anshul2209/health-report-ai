@@ -145,12 +145,14 @@ export default function TrendWidget({ name, points }: Props) {
   const latest = sorted[sorted.length - 1]
   const prev = sorted.length > 1 ? sorted[sorted.length - 2] : null
 
-  const status = classifyStatus(String(latest.value), latest.ref, '')
+  const chartPoints = onePointPerYear(points)
+  const years = [...new Set(points.map(p => p.year))].sort().join(', ')
+  // Use earliest year's reference range for band and status so the trend uses one consistent range across labs
+  const refRange = chartPoints.length ? parseRefRange(chartPoints[0].ref) : null
+  const statusRef = chartPoints[0]?.ref ?? latest.ref
+  const status = classifyStatus(String(latest.value), statusRef, '')
   const takeaway = getTrendTakeaway(status, latest.value, prev?.value ?? null, UP_IS_GOOD.has(name))
   const takeawayKey = getTrendTakeawayKey(status, latest.value, prev?.value ?? null, UP_IS_GOOD.has(name))
-
-  const years = [...new Set(points.map(p => p.year))].sort().join(', ')
-  const chartPoints = onePointPerYear(points)
 
   return (
     <div
@@ -173,7 +175,7 @@ export default function TrendWidget({ name, points }: Props) {
       </div>
       <span className={`trend-widget-dot ${status === 'qualitative' ? 'na' : status}`} />
       <div className="trend-widget-sparkline-wrap">
-        <YearOnYearChart points={points} refRange={parseRefRange(latest.ref)} />
+        <YearOnYearChart points={points} refRange={refRange} />
       </div>
       <span className="trend-widget-name">{name}</span>
       <span className={`trend-widget-takeaway trend-widget-takeaway-${takeawayKey}`}>{takeaway}</span>

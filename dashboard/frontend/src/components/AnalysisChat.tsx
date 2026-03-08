@@ -9,9 +9,10 @@ export interface ChatMessage {
 interface Props {
   disabled?: boolean
   placeholder?: string
+  profile?: string
 }
 
-export default function AnalysisChat({ disabled, placeholder }: Props) {
+export default function AnalysisChat({ disabled, placeholder, profile = 'default' }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
@@ -35,7 +36,7 @@ export default function AnalysisChat({ disabled, placeholder }: Props) {
       const res = await fetch('/api/analysis/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: history }),
+        body: JSON.stringify({ messages: history, profile }),
       })
       let data: { reply?: string; error?: string }
       try {

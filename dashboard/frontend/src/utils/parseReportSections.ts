@@ -47,16 +47,21 @@ export function parseReportSections(markdown: string): ReportSections {
   return sections
 }
 
-export const REPORT_SECTION_LABELS: Record<(typeof SECTION_KEYS)[number], string> = {
+const SECTION_LABELS: Record<(typeof SECTION_KEYS)[number], string> = {
   yearly_summary: 'Yearly health summary',
   improvements: 'Improvements',
   concerns: 'Potential concerns',
   lifestyle: 'Suggested lifestyle focus',
 }
 
-export const REPORT_SECTION_ICONS: Record<(typeof SECTION_KEYS)[number], string> = {
+const SECTION_ICONS: Record<(typeof SECTION_KEYS)[number], string> = {
   yearly_summary: '📋',
   improvements: '📈',
   concerns: '⚠️',
   lifestyle: '💡',
 }
+
+export const REPORT_SECTION_LABELS = SECTION_LABELS
+export const REPORT_SECTION_ICONS = SECTION_ICONS
+/** Section key order; also ensures SECTION_KEYS is used as a value for eslint */
+export const REPORT_SECTION_ORDER: readonly (typeof SECTION_KEYS)[number][] = SECTION_KEYS

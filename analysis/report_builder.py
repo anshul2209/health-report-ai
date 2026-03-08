@@ -17,12 +17,14 @@ import config
 logger = logging.getLogger(__name__)
 
 
-def load_all_results() -> dict[str, dict]:
-    """Load every outputs/<year>/results.json that exists."""
+def load_all_results(outputs_dir=None):
+    """Load every <outputs_dir>/<year>/results.json that exists. If outputs_dir is None, use config.OUTPUTS_DIR."""
+    import config as cfg
+    base = outputs_dir if outputs_dir is not None else cfg.OUTPUTS_DIR
     data: dict[str, dict] = {}
-    if not config.OUTPUTS_DIR.exists():
+    if not base.exists():
         return data
-    for year_dir in sorted(config.OUTPUTS_DIR.iterdir()):
+    for year_dir in sorted(base.iterdir()):
         results_file = year_dir / "results.json"
         if year_dir.is_dir() and year_dir.name.isdigit() and results_file.exists():
             try:
@@ -122,3 +124,26 @@ def build_trend_json(all_results: dict[str, dict]) -> str:
         return json.dumps({})
 
     return json.dumps(multi_year, ensure_ascii=False)
+
+
+def build_patient_context(all_results: dict[str, dict]) -> str:
+    """
+    Build a short summary of patient age and gender by year from report pages.
+    Used to give the analysis LLM context for age- and gender-specific interpretation.
+    """
+    lines: list[str] = []
+    for year in sorted(all_results.keys()):
+        for page in all_results[year].get("pages", []):
+            age = (page.get("patient_age") or "").strip()
+            gender = (page.get("patient_gender") or "").strip()
+            if age or gender:
+                parts = [f"{year}:"]
+                if age:
+                    parts.append(f"Age {age}")
+                if gender:
+                    parts.append(f"Gender {gender}")
+                lines.append(" ".join(parts))
+                break  # one entry per year from first page with data
+    if not lines:
+        return "No age or gender information was extracted from the reports."
+    return "Patient context (from reports): " + "; ".join(lines) + ". Use age and gender where relevant (e.g. reference ranges, risk factors, lifestyle advice)."

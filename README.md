@@ -1,6 +1,6 @@
-# Personal Health Monitor — AI-Powered, Local & Private
+# Health Report AI — Local, Private Lab Report Dashboard
 
-Turn years of scanned paper health reports into a searchable, trend-aware personal health database — **entirely on your own machine, with no data ever leaving it.**
+Turn scanned paper health reports into a searchable, trend-aware personal health database — **entirely on your own machine. No data leaves your computer.**
 
 ```
 Scanned PDF / image
@@ -13,35 +13,36 @@ Structured JSON        (every test: name · value · unit · range · status)
         ↓
   outputs/<year>/results.json   ←  your private database
         ↓
-  Flask dashboard       (trends, search, status badges across all years)
+  React + Flask dashboard   (trends, search, status badges, AI analysis)
         ↓
-  LLM health analysis   (anomaly detection + year-over-year trend interpretation)
+  Optional: upload reports from the UI → run extraction → refresh
 ```
 
 ---
 
 ## Why this exists
 
-Lab reports are printed on paper, scanned to PDF, or handed over as images. Over a lifetime that becomes dozens of files, hundreds of individual test results, and zero way to answer "has my haemoglobin been trending down for three years?"
+Lab reports are printed on paper, scanned to PDF, or handed over as images. Over time that becomes dozens of files and hundreds of test results, with no easy way to ask: *“Has my haemoglobin been trending down for three years?”*
 
-This tool solves that. It is **local-first by design**:
+This tool fixes that. It is **local-first**:
 
-- The vision model runs through [Ollama](https://ollama.com) on your own hardware — no API keys, no cloud, no cost per page.
-- Your reports and extracted data never leave your machine.
-- The full source is open so you can audit every byte.
+- The vision model runs through [Ollama](https://ollama.com) on your machine — no API keys, no cloud.
+- Reports and extracted data stay on your machine.
+- Open source so you can audit every byte.
 
 ---
 
 ## Requirements
 
 | Requirement | Notes |
-|---|---|
+|-------------|--------|
 | Python 3.11+ | |
-| [Ollama](https://ollama.com) | Running on `http://localhost:11434` |
-| `qwen2.5vl:7b` model | `ollama pull qwen2.5vl:7b` |
+| Node 18+ | For the dashboard frontend (React + Vite) |
+| [Ollama](https://ollama.com) | Running at `http://localhost:11434` |
+| `qwen2.5vl:7b` model | `ollama pull qwen2.5vl:7b` for extraction |
 | ~6 GB RAM / VRAM | For the 7B vision model |
 
-> **Tip — better hardware, better results.** On a Mac with Apple Silicon the model runs on the Neural Engine and is fast. On CPU-only machines it is slower but still works.
+On Apple Silicon the vision model runs on the Neural Engine and is fast; on CPU-only machines it’s slower but still works.
 
 ---
 
@@ -49,31 +50,39 @@ This tool solves that. It is **local-first by design**:
 
 ```bash
 # 1. Clone
-git clone https://github.com/<you>/health-monitor.git
-cd health-monitor
+git clone https://github.com/anshul2209/health-report-ai.git
+cd health-report-ai
 
 # 2. Pull the vision model (one-time, ~4 GB)
 ollama pull qwen2.5vl:7b
 
-# 3. Create and activate a virtual environment
+# 3. Python backend
 python3 -m venv .venv
-source .venv/bin/activate       # Windows: .venv\Scripts\activate
-
-# 4. Install dependencies
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+cp .env.example .env        # optional: override defaults
 
-# 5. (Optional) override defaults
-cp .env.example .env
+# 4. Dashboard (two terminals)
+# Terminal A — Flask API (port 5050)
+python3 dashboard/app.py
+
+# Terminal B — React dev server (port 3000)
+cd dashboard/frontend && npm install && npm run dev
 ```
+
+Open [http://localhost:3000](http://localhost:3000). The Vite dev server proxies `/api/*` to Flask on port 5050.
 
 ---
 
 ## Preparing your reports
 
-The pipeline accepts **images** (`.png`, `.jpg`, `.jpeg`).  
-If you have PDFs, convert them first — one image per page works best.
+The pipeline uses **images** (`.png`, `.jpg`, `.jpeg`). Convert PDFs to one image per page if needed.
 
-Place images in `reports/<year>/`:
+**Option 1 — Drop files in the dashboard**  
+Use the **Add Reports** tab: drag-and-drop or select images. The app detects the report date from each image (via Ollama), saves them under `reports/<profile>/<year>/`, and you can list or delete them. Use the **Process reports** button to extract and refresh the dashboard.
+
+**Option 2 — Place files manually**  
+Put images in `reports/<profile>/<year>/` (e.g. `reports/default/2024/`):
 
 ```
 reports/
@@ -84,9 +93,10 @@ reports/
     └── full_report.jpeg
 ```
 
-> **PDF → images on macOS:**  
-> `sips -s format jpeg input.pdf --out reports/2024/`  
-> or use [ImageMagick](https://imagemagick.org): `magick convert -density 200 report.pdf reports/2024/page_%02d.jpeg`
+**PDF → images (macOS):**  
+`sips -s format jpeg input.pdf --out reports/2024/`  
+Or [ImageMagick](https://imagemagick.org):  
+`magick convert -density 200 report.pdf reports/2024/page_%02d.jpeg`
 
 ---
 
@@ -96,28 +106,28 @@ reports/
 python3 main.py
 ```
 
-The pipeline will:
+The pipeline:
 
-1. **Discover** all `reports/<year>/` folders.
-2. For each image — **encode** it, **send** it to Qwen2.5-VL via Ollama, and **parse** the JSON response.
-3. **Write** `outputs/<year>/results.json` with every extracted test.
+1. Finds all `reports/<year>/` folders.
+2. For each image: encodes it, sends it to Qwen2.5-VL via Ollama, parses the JSON.
+3. Writes `outputs/<year>/results.json` with every extracted test.
 
-Example output:
+Example log:
 
 ```
-2026-03-07 10:12:01  INFO      Starting health report pipeline
-2026-03-07 10:12:01  INFO      Found 3 year(s): 2022, 2023, 2024
-2026-03-07 10:12:01  INFO      Found 7 image(s) in reports/2024
-2026-03-07 10:12:09  INFO      Extracted 42 test(s) from page_01.jpeg
+INFO  Starting health report pipeline
+INFO  Found 3 year(s): 2022, 2023, 2024
+INFO  Found 7 image(s) in reports/2024
+INFO  Extracted 42 test(s) from page_01.jpeg
 ...
-2026-03-07 10:14:33  INFO      Pipeline complete — 3 year(s), 21 page(s), 310 test(s) extracted
+INFO  Pipeline complete — 3 year(s), 21 page(s), 310 test(s) extracted
 ```
 
 ---
 
 ## Output format
 
-Each `outputs/<year>/results.json` looks like this:
+Each `outputs/<year>/results.json` looks like:
 
 ```json
 {
@@ -151,35 +161,38 @@ Each `outputs/<year>/results.json` looks like this:
 
 ## Dashboard
 
-The dashboard is a **React + Vite** frontend that talks to a **Flask** API backend.
+The dashboard is a **React + Vite** frontend and **Flask** API.
 
-### 1. Start the Flask API (port 5050)
+### Start (development)
 
-Make sure the virtual environment is active before running — Flask is installed inside it, not system-wide.
+1. **Flask API (port 5050)** — from project root with venv active:
+   ```bash
+   source .venv/bin/activate
+   python3 dashboard/app.py
+   ```
 
-```bash
-# Activate the venv (if not already active)
-source .venv/bin/activate       # Windows: .venv\Scripts\activate
+2. **React dev server (port 3000)**:
+   ```bash
+   cd dashboard/frontend
+   npm install   # first time only
+   npm run dev
+   ```
 
-# Verify you're using the venv Python (should show .venv/bin/python3)
-which python3
+Open [http://localhost:3000](http://localhost:3000). If you see `ModuleNotFoundError: No module named 'flask'`, activate the venv first.
 
-python3 dashboard/app.py
-```
+### Profiles
 
-> **Tip:** if you see `ModuleNotFoundError: No module named 'flask'`, your venv is not active. Run `source .venv/bin/activate` first.
+Data is organised by **profile**: each profile has its own `reports/<profile>/<year>/` and `outputs/<profile>/<year>/`. Use the **Profile** dropdown in the sidebar to switch (e.g. different people or datasets). **+ New profile…** creates one; the selected profile is stored in the browser. No PIN or login. CLI: `PROFILE=name python3 main.py` or `python3 analyse.py --profile name`.
 
-### 2. Start the React dev server (port 3000)
+### Tabs
 
-```bash
-cd dashboard/frontend
-npm install          # first time only
-npm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000).
-
-> The Vite dev server automatically proxies all `/api/*` requests to Flask on port 5050 — no CORS configuration needed.
+| Tab | What you see |
+|-----|----------------|
+| **Overview** | Summary stats, section breakdown, status distribution (Normal / High / Low). Click a stat to jump to filtered tests. |
+| **Add Reports** | Upload report images (drag-and-drop or pick). Year is detected from each report; files go to `reports/<profile>/<year>/`. Use the sidebar Profile dropdown to switch datasets. Process reports from the UI to refresh. |
+| **Trends** | Panels for key groups (Blood, Lipids, Liver, Kidney, Thyroid, Diabetes, Vitamins). Search and filters. Click a metric for a trend chart with reference bands. |
+| **All Tests** | Year tabs, status and section filters, sortable table with status badges. |
+| **AI Analysis** | LLM interpretation of your results (flagged values and multi-year trends), cached locally. Follow-up Q&A in chat. |
 
 ### Production build and deployment
 
@@ -190,9 +203,7 @@ cd dashboard/frontend
 npm run build
 ```
 
-This creates `dashboard/frontend/dist/`. To run the full app in production:
-
-**Option A — Server (no Docker):** Set `FLASK_ENV=production`, then run with Gunicorn from the project root:
+**Option A — Server (no Docker):**
 
 ```bash
 pip install gunicorn
@@ -200,7 +211,7 @@ export FLASK_ENV=production
 gunicorn -w 4 -b 0.0.0.0:5050 --timeout 120 dashboard.app:app
 ```
 
-Flask will serve the built React app from `dist/` and the `/api` routes. Use a reverse proxy (nginx, Caddy) and process manager (systemd) for a real server.
+Flask serves the built app from `dashboard/frontend/dist/` and the API. Use a reverse proxy (nginx, Caddy) and process manager (systemd) as needed.
 
 **Option B — Docker:**
 
@@ -208,130 +219,140 @@ Flask will serve the built React app from `dist/` and the `/api` routes. Use a r
 docker compose up -d --build
 ```
 
-Open http://localhost:5050. Data lives in `./outputs` and `./reports`. For AI analysis, set `OLLAMA_BASE_URL` in `.env` (e.g. `http://host.docker.internal:11434` if Ollama runs on the host, or `http://ollama:11434` if you run `docker compose --profile ollama up`).
-
-| Tab | What you see |
-|---|---|
-| **Overview** | Total tests, section breakdown, status distribution (Normal / High / Low) — click a stat card to jump to filtered tests |
-| **Trends** | Priority panels for key health groups (Blood, Lipids, Liver, Kidney, Thyroid, Diabetes, Vitamins). Search bar + group filter for everything else. Click any metric for a full trend chart with reference bands. |
-| **All Tests** | Year tabs, status pills, section pills, sortable table with colour-coded status badges |
-| **AI Analysis** | LLM-generated interpretation of your results — flagged values and multi-year trends, cached locally |
+Open http://localhost:5050. Data is in `./outputs` and `./reports`. For AI analysis, set `OLLAMA_BASE_URL` in `.env` (e.g. `http://host.docker.internal:11434` if Ollama runs on the host, or `http://ollama:11434` with `docker compose --profile ollama up`).
 
 ---
 
 ## AI Analysis
 
-Two modes, both running entirely through Ollama on your machine:
+Runs entirely through Ollama on your machine.
 
 ### Anomaly & flagged values
-Sends all extracted results across all years to the text LLM and asks it to:
-- Explain every value marked High / Low in plain language
-- Highlight borderline results worth watching
-- Give an overall health impression
-- Suggest follow-ups to discuss with your doctor
+
+Sends extracted results across all years to the text LLM to:
+
+- Explain each High/Low value in plain language
+- Note borderline results
+- Give an overall impression and follow-up ideas
 
 ### Year-over-year trends
-Builds a compact timeline of every numeric test that appears in 2+ years, then asks the LLM to:
-- Describe the direction for each test (improving / degrading / stable / fluctuating)
-- Identify correlated markers (e.g. both lipid values rising together)
-- Flag what to monitor going forward
 
-**From the dashboard:** open the **AI Analysis** tab and click "Run Analysis".  
+Builds a timeline of numeric tests that appear in 2+ years, then asks the LLM to:
+
+- Describe direction (improving / degrading / stable / fluctuating)
+- Spot correlations (e.g. lipids moving together)
+- Suggest what to monitor
+
+**From the dashboard:** open **AI Analysis** and run the analysis (and re-run when you want a refresh).  
 **From the terminal:**
 
 ```bash
 python3 analyse.py              # both modes
-python3 analyse.py --anomaly    # flagged values only
+python3 analyse.py --anomaly   # flagged values only
 python3 analyse.py --trends     # trends only
 ```
 
-Results are saved to `outputs/analysis/anomaly_analysis.md` and `outputs/analysis/trend_analysis.md` (git-ignored). The dashboard caches and reuses them — click ↺ Re-run to force a fresh response.
+Results are saved under `outputs/analysis/` (git-ignored). The dashboard caches and reuses them.
 
-> The analysis model defaults to `llama3.2`. Set `ANALYSIS_MODEL` in `.env` to use any other Ollama text model (`mistral`, `gemma3`, `qwen2.5`, etc.). A larger model gives richer explanations.
+The analysis model defaults to `llama3.2`. Set `ANALYSIS_MODEL` in `.env` to use another Ollama text model (`mistral`, `gemma3`, `qwen2.5`, etc.).
 
 ---
 
 ## Configuration
 
-All settings are in `.env` (copy from `.env.example`):
+Copy `.env.example` to `.env` and adjust as needed:
 
 | Variable | Default | Description |
-|---|---|---|
+|----------|---------|-------------|
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama server URL |
 | `OLLAMA_MODEL` | `qwen2.5vl:7b` | Vision model for extraction |
-| `REQUEST_TIMEOUT` | `120` | Seconds before an extraction request times out |
+| `REQUEST_TIMEOUT` | `120` | Timeout (seconds) for extraction requests |
 | `ANALYSIS_MODEL` | `llama3.2` | Text model for health analysis |
-| `ANALYSIS_TIMEOUT` | `180` | Seconds before an analysis request times out |
-| `PORT` | `5050` | Port for the dashboard (when run directly or in Docker) |
+| `ANALYSIS_TIMEOUT` | `180` | Timeout (seconds) for analysis requests |
+| `PORT` | `5050` | Dashboard port (direct run or Docker) |
 | `FLASK_ENV` | — | Set to `production` so Flask serves the built React app from `frontend/dist` |
 
-Any Ollama-compatible vision model works for extraction. `llava:13b` or `qwen2.5vl:32b` will give better accuracy at the cost of speed and RAM.  
-Any Ollama text model works for analysis. `mistral`, `gemma3`, `qwen2.5`, or `llama3.3:70b` will give richer, more nuanced explanations.
+For extraction you can use any Ollama-compatible vision model; for analysis, any text model. Larger models give better accuracy and richer text at the cost of speed and RAM.
 
 ---
 
 ## Debugging
 
-If the model returns something that cannot be parsed as JSON, the raw text is saved to `outputs/<year>/debug/<filename>_raw.txt`. Check there first.
+If the vision model returns something that can’t be parsed as JSON, the raw response is saved under `outputs/<year>/debug/<filename>_raw.txt`.
 
 ---
 
 ## Project structure
 
 ```
-health-monitor/
-├── config.py               # Central config — paths, model, timeouts
+health-report-ai/
+├── config.py                 # Paths, models, timeouts
 ├── extractor/
-│   ├── ollama_client.py    # Ollama HTTP client, retry logic, JSON parsing
-│   ├── image_processor.py  # Image loading, resize, base64 encoding
-│   └── prompt.py           # Extraction prompt sent to the vision model
+│   ├── ollama_client.py      # Ollama HTTP client, retries, JSON parsing
+│   ├── image_processor.py    # Image load, resize, base64
+│   └── prompt.py             # Extraction prompt for the vision model
 ├── pipeline/
-│   └── scan_folder.py      # Year discovery, orchestration, result saving
+│   └── scan_folder.py        # Year discovery, orchestration, saving results
 ├── analysis/
-│   ├── ollama_analyst.py   # Text LLM client for health analysis
-│   ├── report_builder.py   # Builds LLM context from results JSON
-│   └── prompt.py           # Analysis prompt templates
+│   ├── ollama_analyst.py     # Text LLM client for analysis
+│   ├── report_builder.py     # Builds LLM context from results JSON
+│   └── prompt.py             # Analysis prompt templates
 ├── dashboard/
-│   ├── app.py              # Flask API (data + analysis endpoints) — port 5050
+│   ├── app.py                # Flask API (data, ingest, analysis) — port 5050
 │   ├── templates/
-│   │   └── index.html      # Legacy single-page dashboard (kept as reference)
-│   └── frontend/           # React + Vite + TypeScript dashboard — port 3000
+│   │   └── index.html        # Fallback when React build not present
+│   └── frontend/             # React + Vite + TypeScript
 │       ├── package.json
-│       ├── vite.config.ts  # proxies /api/* → Flask:5050
+│       ├── vite.config.ts    # proxies /api/* → Flask:5050
 │       └── src/
 │           ├── App.tsx
+│           ├── main.tsx
 │           ├── types.ts
 │           ├── globals.css
 │           ├── hooks/useHealthData.ts
-│           ├── utils/{classify,metricGroups}.ts
-│           ├── components/{Sidebar,YearTabs,StatusBadge}.tsx
-│           └── views/{Overview,AllTests,AIAnalysis,Trends/}.tsx
-├── reports/                # ← drop your images here (git-ignored)
-├── outputs/                # ← extracted JSON and analysis results land here (git-ignored)
-├── main.py                 # Extraction pipeline entry point
-├── analyse.py              # Standalone analysis entry point
+│           ├── components/   # Sidebar, Logo, YearTabs, StatusBadge, AnalysisChat
+│           ├── utils/        # classify, metricGroups, dateSort, healthScore, etc.
+│           └── views/        # Overview, DataIngest, Trends, AllTests, AIAnalysis
+├── reports/                  # Report images (git-ignored contents)
+├── outputs/                  # results.json and analysis cache (git-ignored contents)
+├── main.py                   # Extraction pipeline entry point
+├── analyse.py                # Standalone analysis entry point
 ├── requirements.txt
-├── .env.example            # Config template
+├── Dockerfile
+├── docker-compose.yml
+├── .github/workflows/ci.yml  # GitHub Actions: frontend lint/build, backend check, Docker build
+├── .env.example
 └── .gitignore
 ```
 
 ---
 
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on push/PR to `main`:
+
+- **Frontend:** `npm ci`, `npm run lint`, `npm run build`
+- **Backend:** `pip install -r requirements.txt`, Flask app import check
+- **Docker:** build the image (no push)
+
+---
+
 ## Privacy
 
-- `reports/` and `outputs/` are in `.gitignore` — they are **never committed**.
-- The vision model runs 100% locally via Ollama. No report image or extracted data is sent to any external server.
-- You own your data entirely.
+- `reports/` and `outputs/` contents are git-ignored and never committed.
+- The vision model runs locally via Ollama; no report or extracted data is sent elsewhere.
+- You keep full control of your data.
 
 ---
 
 ## Contributing
 
-Pull requests are welcome. Some ideas for future work:
+Pull requests are welcome. Possible improvements:
 
 - [x] LLM-powered analysis / anomaly detection (local, via Ollama)
-- [ ] PDF → image conversion built in (via `pymupdf` or `pdf2image`)
-- [ ] SQLite storage layer for richer querying
+- [x] Upload reports from the dashboard (Add Reports)
+- [ ] PDF → image conversion in-app (e.g. pymupdf or pdf2image)
+- [ ] SQLite (or similar) for richer querying
 - [ ] Multi-patient support
 - [ ] Export to CSV / spreadsheet
 

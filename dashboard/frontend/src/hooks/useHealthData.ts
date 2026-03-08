@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import type { AllData, Test } from '../types'
 
 interface HealthDataResult {
@@ -7,32 +7,38 @@ interface HealthDataResult {
   error: string | null
 }
 
-export function useHealthData(): HealthDataResult {
+export function useHealthData(profile: string): HealthDataResult {
   const [data, setData] = useState<AllData>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    let cancelled = false
-    fetch(`/api/data?t=${Date.now()}`)
+  const fetchData = useCallback(() => {
+    setLoading(true)
+    setError(null)
+    fetch(`/api/data?t=${Date.now()}&profile=${encodeURIComponent(profile)}`)
       .then(r => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`)
         return r.json() as Promise<AllData>
       })
       .then(d => {
-        if (!cancelled) {
-          setData(d)
-          setLoading(false)
-        }
+        setData(d)
+        setLoading(false)
       })
       .catch(e => {
-        if (!cancelled) {
-          setError(String(e))
-          setLoading(false)
-        }
+        setError(String(e))
+        setLoading(false)
       })
-    return () => { cancelled = true }
-  }, [])
+  }, [profile])
+
+  useEffect(() => {
+    fetchData()
+  }, [fetchData])
+
+  useEffect(() => {
+    const onRefresh = () => fetchData()
+    window.addEventListener("health-data-refresh", onRefresh)
+    return () => window.removeEventListener("health-data-refresh", onRefresh)
+  }, [fetchData])
 
   return { data, loading, error }
 }
@@ -58,8 +64,43 @@ function normalizeTestName(name: string): string {
   return name.replace(/\s+/g, ' ').trim()
 }
 
+/** Map alternate lab names to the canonical name used in health scores and copy. Merges data so scores see all years. */
+const CANONICAL_TEST_NAMES: Record<string, string> = {
+  '25 Hydroxy, Vitamin D': 'Vitamin D, 25 Hydroxy',
+  'Vitamin B12': 'Vitamin B12 Level',
+  // HbA1c: labs use "HbA1c", "Glycosylated Haemoglobin", etc. — merge to one canonical for trends/scores
+  'HbA1c': 'HbA1c (Glycated Haemoglobin)',
+  'HbA1c (Glycated Haemoglobin) (HPLC Method)': 'HbA1c (Glycated Haemoglobin)',
+  'Glycosylated Haemoglobin(Hb A1c)': 'HbA1c (Glycated Haemoglobin)',
+  'Glycosylated Haemoglobin (Hb A1c)': 'HbA1c (Glycated Haemoglobin)',
+  'Glycosylated Hemoglobin (Hb A1c)': 'HbA1c (Glycated Haemoglobin)',
+  'Glycated Hemoglobin': 'HbA1c (Glycated Haemoglobin)',
+}
+
+function getCanonicalTestName(normalized: string): string {
+  return CANONICAL_TEST_NAMES[normalized] ?? normalized
+}
+
+/** HbA1c: convert mmol/mol to % so all values use same scale. IFCC formula: % = (mmol/mol × 0.0915) + 2.15 */
+function normalizeHbA1cPoint(point: { value: number; unit: string; ref: string }): { value: number; unit: string; ref: string } {
+  const u = (point.unit || '').toLowerCase().replace(/\s/g, '')
+  if (u === 'mmol/mol' || u.includes('mmol')) {
+    const percent = point.value * 0.0915 + 2.15
+    let ref = point.ref
+    const refMatch = point.ref.match(/([\d.]+)\s*[-–]\s*([\d.]+)/)
+    if (refMatch) {
+      const lo = parseFloat(refMatch[1]) * 0.0915 + 2.15
+      const hi = parseFloat(refMatch[2]) * 0.0915 + 2.15
+      ref = `${lo.toFixed(1)} - ${hi.toFixed(1)}`
+    }
+    return { value: Math.round(percent * 10) / 10, unit: '%', ref }
+  }
+  return point
+}
+
 export function buildAllTestData(data: AllData): Record<string, TestDataPoint[]> {
   const map: Record<string, TestDataPoint[]> = {}
+  const HB_A1C_CANONICAL = 'HbA1c (Glycated Haemoglobin)'
   Object.entries(data).forEach(([year, d]) => {
     d.pages.forEach(page => {
       page.tests.forEach(t => {
@@ -67,15 +108,20 @@ export function buildAllTestData(data: AllData): Record<string, TestDataPoint[]>
         const raw = String(t.value ?? '').replace(/,/g, '')
         const val = parseFloat(raw)
         if (!t.name || isNaN(val)) return
-        const key = normalizeTestName(t.name)
+        const normalized = normalizeTestName(t.name)
+        const key = getCanonicalTestName(normalized)
         if (!map[key]) map[key] = []
-        map[key].push({
+        let point: TestDataPoint = {
           year,
           date: page.report_date || year,
           value: val,
           unit: t.unit || '',
           ref: t.reference_range || '',
-        })
+        }
+        if (key === HB_A1C_CANONICAL) {
+          point = { ...point, ...normalizeHbA1cPoint(point) }
+        }
+        map[key].push(point)
       })
     })
   })

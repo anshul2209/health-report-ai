@@ -25,17 +25,21 @@ export default function AllTests({ data, years, activeYear, onYearChange, jumpSt
   const [activeStatus, setActiveStatus] = useState<StatusKey | 'all'>('all')
   const [activeSection, setActiveSection] = useState('All')
 
-  // Consume jump request from parent
+  // Consume jump request from parent (defer setState to avoid synchronous setState in effect)
   useEffect(() => {
     if (jumpStatus) {
-      setActiveStatus(jumpStatus)
-      setActiveSection('All')
-      onJumpConsumed()
+      queueMicrotask(() => {
+        setActiveStatus(jumpStatus)
+        setActiveSection('All')
+        onJumpConsumed()
+      })
     }
   }, [jumpStatus]) // eslint-disable-line
 
-  // Reset section filter when year changes
-  useEffect(() => { setActiveSection('All') }, [activeYear])
+  // Reset section filter when year changes (defer setState to avoid synchronous setState in effect)
+  useEffect(() => {
+    queueMicrotask(() => setActiveSection('All'))
+  }, [activeYear])
 
   const tests = getYearTests(data, activeYear)
 

@@ -30,7 +30,7 @@ const SECTION_ORDER: Array<keyof typeof REPORT_SECTION_LABELS> = [
   'lifestyle',
 ]
 
-export default function AIAnalysis() {
+export default function AIAnalysis({ profile }: { profile: string }) {
   const [activeTab, setActiveTab] = useState<TabId>('report')
   const [reportState, setReportState] = useState<ReportState | null>(null)
   const [reportLoading, setReportLoading] = useState(false)
@@ -48,7 +48,9 @@ export default function AIAnalysis() {
     setReportError(null)
     setReportLoading(true)
     try {
-      const url = forceRefresh ? '/api/analysis/refresh/report' : '/api/analysis/report'
+      const url = forceRefresh
+        ? `/api/analysis/refresh/report?profile=${encodeURIComponent(profile)}`
+        : `/api/analysis/report?profile=${encodeURIComponent(profile)}`
       const method = forceRefresh ? 'POST' : 'GET'
       const res = await fetch(url, { method })
       const data = await res.json()
@@ -181,6 +183,7 @@ export default function AIAnalysis() {
           <AnalysisChat
             disabled={chatDisabled}
             placeholder={chatDisabled ? 'Generate a report first, then ask follow-up questions here.' : 'Ask a follow-up about your report…'}
+            profile={profile}
           />
         </div>
       )}

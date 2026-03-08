@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import logging
 from pathlib import Path
@@ -44,6 +46,8 @@ def process_images(images: list[Path], year: str, client: OllamaClient) -> dict:
             "report_date": result.get("report_date", ""),
             "lab_name": result.get("lab_name", ""),
             "patient_name": result.get("patient_name", ""),
+            "patient_age": result.get("patient_age", ""),
+            "patient_gender": result.get("patient_gender", ""),
             "specimen_type": result.get("specimen_type", ""),
             "tests": tests,
         }
@@ -66,18 +70,22 @@ def save_results(results: dict, output_path: Path) -> None:
     logger.info("Results saved to %s", output_path)
 
 
-def run_pipeline() -> dict:
-    """Orchestrate the full scan → extract → save pipeline across all years."""
+def run_pipeline(reports_dir=None, outputs_dir=None):
+    """Orchestrate the full scan → extract → save pipeline. Uses config paths if dirs not provided."""
+    import config as cfg
+    reports_dir = reports_dir or cfg.REPORTS_DIR
+    outputs_dir = outputs_dir or cfg.OUTPUTS_DIR
+
     client = OllamaClient()
 
-    years = discover_years(config.REPORTS_DIR)
+    years = discover_years(reports_dir)
     if not years:
-        logger.warning("No year folders found in %s — nothing to process.", config.REPORTS_DIR)
+        logger.warning("No year folders found in %s — nothing to process.", reports_dir)
         return {}
 
     all_results: dict[str, dict] = {}
     for year in years:
-        year_dir = config.REPORTS_DIR / year
+        year_dir = reports_dir / year
         images = discover_images(year_dir)
         if not images:
             logger.warning("No images found in %s — skipping.", year_dir)
@@ -85,7 +93,8 @@ def run_pipeline() -> dict:
 
         logger.info("--- Processing year %s ---", year)
         results = process_images(images, year, client)
-        save_results(results, config.results_file(year))
+        out_path = outputs_dir / year / "results.json"
+        save_results(results, out_path)
         all_results[year] = results
         logger.info(
             "Year %s complete — %d page(s), %d test(s)",

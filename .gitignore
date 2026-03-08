@@ -1,7 +1,6 @@
 # ── Private health data ────────────────────────────────────────────────────────
 # Your personal reports and extracted results are NEVER committed.
-# Keep them local; they are covered by the patterns below.
-
+# reports/<profile>/<year>/ and outputs/<profile>/<year>/ (and analysis cache) are covered below.
 reports/*/
 outputs/*/
 
@@ -13,6 +12,10 @@ outputs/*/
 .env
 .env.*
 !.env.example
+
+# ── Node / frontend ───────────────────────────────────────────────────────────
+node_modules/
+dashboard/frontend/dist/
 
 # ── Python ────────────────────────────────────────────────────────────────────
 __pycache__/
