@@ -1,0 +1,1178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Health Report Dashboard</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #22263a;
+      --border: #2e3249;
+      --accent: #6c8fff;
+      --accent2: #a78bfa;
+      --green: #34d399;
+      --yellow: #fbbf24;
+      --red: #f87171;
+      --text: #e2e8f0;
+      --muted: #8892b0;
+      --radius: 12px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      min-height: 100vh;
+    }
+
+    /* ── Layout ── */
+    .app { display: flex; min-height: 100vh; }
+
+    .sidebar {
+      width: 220px;
+      min-width: 220px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 24px 0;
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      height: 100vh;
+      overflow-y: auto;
+    }
+
+    .sidebar-logo {
+      padding: 0 20px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .sidebar-logo-icon { flex-shrink: 0; }
+    .sidebar-logo-text { min-width: 0; }
+    .sidebar-logo h1 { font-size: 14px; font-weight: 700; color: var(--accent); letter-spacing: .5px; }
+    .sidebar-logo p { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .sidebar-nav { padding: 16px 12px; flex: 1; }
+    .nav-label { font-size: 10px; font-weight: 600; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; padding: 0 8px; margin-bottom: 8px; margin-top: 16px; }
+
+    .nav-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 9px 12px; border-radius: 8px;
+      cursor: pointer; font-size: 13px; color: var(--muted);
+      transition: all .15s;
+    }
+    .nav-item:hover { background: var(--surface2); color: var(--text); }
+    .nav-item.active { background: rgba(108,143,255,.15); color: var(--accent); font-weight: 600; }
+    .nav-item .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--border); flex-shrink: 0;
+    }
+    .nav-item.active .dot { background: var(--accent); }
+
+    .main { margin-left: 220px; flex: 1; padding: 32px; }
+
+    /* ── Header ── */
+    .page-header { margin-bottom: 28px; }
+    .page-header h2 { font-size: 22px; font-weight: 700; }
+    .page-header p { color: var(--muted); font-size: 13px; margin-top: 4px; }
+
+    /* ── Year tabs ── */
+    .year-tabs { display: flex; gap: 8px; margin-bottom: 28px; flex-wrap: wrap; }
+    .year-tab {
+      padding: 6px 18px; border-radius: 20px; font-size: 13px; font-weight: 600;
+      cursor: pointer; border: 1px solid var(--border); color: var(--muted);
+      background: var(--surface); transition: all .15s;
+    }
+    .year-tab:hover { border-color: var(--accent); color: var(--accent); }
+    .year-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    /* ── Stat cards ── */
+    .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; margin-bottom: 28px; }
+    .stat-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px;
+    }
+    .stat-card .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+    .stat-card .value { font-size: 28px; font-weight: 700; margin-top: 6px; }
+    .stat-card .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .stat-card.accent .value { color: var(--accent); }
+    .stat-card.green .value { color: var(--green); }
+    .stat-card.yellow .value { color: var(--yellow); }
+    .stat-card.red .value { color: var(--red); }
+
+    /* ── Charts ── */
+    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 28px; }
+    .chart-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px;
+    }
+    .chart-card.full { grid-column: 1 / -1; }
+    .chart-card h3 { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 16px; text-transform: uppercase; letter-spacing: .5px; }
+    .chart-wrap { position: relative; height: 220px; }
+    .chart-wrap.tall { height: 300px; }
+
+    /* ── Trends ── */
+    .trend-search-row { display: flex; gap: 10px; align-items: center; margin-bottom: 20px; flex-wrap: wrap; }
+    .trend-search-wrap { position: relative; flex: 1; min-width: 200px; }
+    .trend-search-wrap input {
+      width: 100%; background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 8px; padding: 9px 12px 9px 34px;
+      font-size: 13px; outline: none; transition: border-color .15s;
+    }
+    .trend-search-wrap input:focus { border-color: var(--accent); }
+    .trend-search-wrap .search-icon {
+      position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+      color: var(--muted); font-size: 14px; pointer-events: none;
+    }
+    .trend-group-select {
+      background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+      border-radius: 8px; padding: 9px 12px; font-size: 13px; cursor: pointer; outline: none;
+      transition: border-color .15s;
+    }
+    .trend-group-select:focus { border-color: var(--accent); }
+
+    .priority-panels { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; margin-bottom: 28px; }
+    .priority-panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px;
+    }
+    .priority-panel-header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .priority-panel-icon { font-size: 16px; }
+    .priority-panel-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+    .metric-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 0; border-bottom: 1px solid var(--border); cursor: pointer;
+      transition: background .1s; border-radius: 4px; padding: 7px 6px;
+    }
+    .metric-row:last-child { border-bottom: none; }
+    .metric-row:hover { background: var(--surface2); }
+    .metric-row .metric-name { font-size: 13px; color: var(--text); flex: 1; }
+    .metric-row .metric-vals { display: flex; align-items: center; gap: 8px; }
+    .metric-row .metric-latest {
+      font-size: 13px; font-weight: 700;
+    }
+    .metric-row .metric-unit { font-size: 11px; color: var(--muted); }
+    .metric-row .metric-trend { font-size: 11px; font-weight: 600; }
+    .metric-row .metric-trend.up   { color: var(--red); }
+    .metric-row .metric-trend.down { color: var(--green); }
+    .metric-row .metric-trend.flat { color: var(--muted); }
+    .metric-row .metric-dot {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+    }
+    .metric-dot.normal { background: var(--green); }
+    .metric-dot.high   { background: var(--red); }
+    .metric-dot.low    { background: var(--yellow); }
+    .metric-dot.na     { background: var(--border); }
+
+    .trend-detail-card {
+      background: var(--surface); border: 1px solid var(--accent);
+      border-radius: var(--radius); padding: 20px; margin-bottom: 20px;
+      display: none;
+    }
+    .trend-detail-card.visible { display: block; }
+    .trend-detail-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .trend-detail-header h3 { font-size: 15px; font-weight: 700; }
+    .trend-detail-header .close-btn {
+      background: none; border: 1px solid var(--border); color: var(--muted);
+      border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 12px;
+    }
+    .trend-detail-header .close-btn:hover { border-color: var(--red); color: var(--red); }
+
+    .search-results {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); overflow: hidden; margin-bottom: 20px;
+    }
+    .trend-pick-results { margin-top: 12px; margin-bottom: 20px; }
+    .trend-pick-results .trend-pick-hint { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+    .trend-pick-results .trend-pick-ul { list-style: none; display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow-y: auto; }
+    .trend-pick-results .trend-pick-btn {
+      display: block; width: 100%; text-align: left;
+      padding: 10px 14px; font-size: 13px; color: var(--text);
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 8px; cursor: pointer; transition: background .15s, border-color .15s;
+    }
+    .trend-pick-results .trend-pick-btn:hover { background: var(--surface2); border-color: var(--accent); color: var(--accent); }
+    .search-result-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 16px; border-bottom: 1px solid var(--border); cursor: pointer;
+      transition: background .1s;
+    }
+    .search-result-item:last-child { border-bottom: none; }
+    .search-result-item:hover { background: var(--surface2); }
+    .search-result-item .sr-name { font-size: 13px; font-weight: 600; }
+    .search-result-item .sr-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .search-result-item .sr-years { font-size: 11px; color: var(--accent2); }
+
+    /* ── Table ── */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th {
+      background: var(--surface2); padding: 10px 14px;
+      text-align: left; font-size: 11px; font-weight: 600;
+      color: var(--muted); text-transform: uppercase; letter-spacing: .5px;
+      position: sticky; top: 0;
+    }
+    tbody tr { border-bottom: 1px solid var(--border); }
+    tbody tr:hover { background: var(--surface2); }
+    tbody td { padding: 10px 14px; }
+    .badge {
+      display: inline-flex; align-items: center; padding: 2px 8px;
+      border-radius: 4px; font-size: 11px; font-weight: 600;
+    }
+    .badge.normal { background: rgba(52,211,153,.1); color: var(--green); }
+    .badge.high   { background: rgba(248,113,113,.1); color: var(--red); }
+    .badge.low    { background: rgba(251,191,36,.1);  color: var(--yellow); }
+    .badge.na     { background: rgba(136,146,176,.1); color: var(--muted); }
+
+    .stat-card.clickable {
+      cursor: pointer; transition: border-color .15s, transform .1s;
+    }
+    .stat-card.clickable:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .stat-card.green.clickable:hover { border-color: var(--green); }
+    .stat-card.red.clickable:hover   { border-color: var(--red); }
+    .stat-card.yellow.clickable:hover { border-color: var(--yellow); }
+
+    /* ── Status filter pills ── */
+    .status-pills { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .status-pill {
+      padding: 4px 14px; border-radius: 20px; font-size: 12px; font-weight: 600;
+      cursor: pointer; border: 1px solid var(--border); color: var(--muted);
+      background: var(--surface); transition: all .15s;
+    }
+    .status-pill[data-status="normal"].active  { background: rgba(52,211,153,.15);  border-color: var(--green);  color: var(--green); }
+    .status-pill[data-status="high"].active    { background: rgba(248,113,113,.15); border-color: var(--red);    color: var(--red); }
+    .status-pill[data-status="low"].active     { background: rgba(251,191,36,.15);  border-color: var(--yellow); color: var(--yellow); }
+    .status-pill[data-status="all"].active     { background: rgba(108,143,255,.15); border-color: var(--accent); color: var(--accent); }
+    .status-pill:not(.active):hover { border-color: var(--accent2); color: var(--accent2); }
+    .pills { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .pill {
+      padding: 4px 12px; border-radius: 20px; font-size: 12px;
+      cursor: pointer; border: 1px solid var(--border); color: var(--muted);
+      background: var(--surface); transition: all .15s;
+    }
+    .pill:hover { border-color: var(--accent2); color: var(--accent2); }
+    .pill.active { background: rgba(167,139,250,.15); border-color: var(--accent2); color: var(--accent2); }
+
+    /* ── Loading ── */
+    .loading { display: flex; align-items: center; justify-content: center; height: 200px; color: var(--muted); gap: 10px; }
+    .spinner { width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .6s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Sections view ── */
+    .section-block { margin-bottom: 24px; }
+    .section-title {
+      font-size: 12px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .8px; color: var(--accent2); margin-bottom: 10px;
+      padding-bottom: 6px; border-bottom: 1px solid var(--border);
+    }
+
+    /* ── Views ── */
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* ── Analysis ── */
+    .analysis-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 28px; }
+    @media (max-width: 1100px) { .analysis-grid { grid-template-columns: 1fr; } }
+    .analysis-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 24px;
+    }
+    .analysis-card h3 {
+      font-size: 13px; font-weight: 700; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .5px; margin-bottom: 16px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .analysis-card h3 .refresh-btn {
+      font-size: 11px; font-weight: 600; color: var(--accent2);
+      background: rgba(167,139,250,.1); border: 1px solid rgba(167,139,250,.3);
+      border-radius: 6px; padding: 3px 10px; cursor: pointer; text-transform: none;
+      letter-spacing: 0; transition: all .15s; white-space: nowrap;
+    }
+    .analysis-card h3 .refresh-btn:hover { background: rgba(167,139,250,.2); }
+    .analysis-run-btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 22px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      background: rgba(108,143,255,.15); border: 1px solid rgba(108,143,255,.4);
+      color: var(--accent); cursor: pointer; transition: all .15s; margin-bottom: 16px;
+    }
+    .analysis-run-btn:hover { background: rgba(108,143,255,.25); }
+    .analysis-run-btn:disabled { opacity: .5; cursor: not-allowed; }
+    .analysis-output {
+      font-size: 13px; line-height: 1.75; color: var(--text);
+      white-space: pre-wrap; word-break: break-word;
+      max-height: 560px; overflow-y: auto;
+      padding-right: 4px;
+    }
+    .analysis-output h1, .analysis-output h2, .analysis-output h3 {
+      color: var(--accent2); margin: 16px 0 6px; font-size: 14px;
+    }
+    .analysis-output strong { color: var(--text); }
+    .analysis-output ul { padding-left: 18px; }
+    .analysis-output li { margin-bottom: 4px; }
+    .analysis-output code { background: var(--surface2); border-radius: 4px; padding: 1px 5px; font-size: 12px; }
+    .analysis-placeholder {
+      color: var(--muted); font-size: 13px; text-align: center;
+      padding: 40px 20px;
+    }
+    .cache-badge {
+      font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 4px;
+      background: rgba(52,211,153,.1); color: var(--green); margin-left: 8px;
+      vertical-align: middle; text-transform: uppercase; letter-spacing: .3px;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 900px) {
+      .sidebar { display: none; }
+      .main { margin-left: 0; padding: 16px; }
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <svg class="sidebar-logo-icon" width="36" height="36" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="logo-accent-html" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#6c8fff"/>
+            <stop offset="100%" stop-color="#a78bfa"/>
+          </linearGradient>
+          <linearGradient id="logo-subtle-html" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#6c8fff" stop-opacity="0.25"/>
+            <stop offset="100%" stop-color="#a78bfa" stop-opacity="0.4"/>
+          </linearGradient>
+        </defs>
+        <path d="M8 4h16l8 8v20a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="var(--surface2)" stroke="var(--border)" stroke-width="1.2"/>
+        <path d="M24 4v8h8" stroke="var(--border)" stroke-width="1.2" fill="none"/>
+        <path d="M12 20h3l2-6 2 8 2-4h3" stroke="url(#logo-accent-html)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <path d="M12 26h10" stroke="url(#logo-subtle-html)" stroke-width="0.8" stroke-linecap="round"/>
+        <path d="M12 30h6" stroke="url(#logo-subtle-html)" stroke-width="0.8" stroke-linecap="round"/>
+      </svg>
+      <div class="sidebar-logo-text">
+        <h1>HealthTrack</h1>
+        <p>Lab Report Dashboard</p>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-label">Views</div>
+      <div class="nav-item active" data-view="overview">
+        <span class="dot"></span> Overview
+      </div>
+      <div class="nav-item" data-view="trends">
+        <span class="dot"></span> Trends
+      </div>
+      <div class="nav-item" data-view="tests">
+        <span class="dot"></span> All Tests
+      </div>
+      <div class="nav-item" data-view="analysis">
+        <span class="dot"></span> AI Analysis
+      </div>
+    </nav>
+  </aside>
+
+  <!-- Main -->
+  <main class="main">
+
+    <!-- Overview -->
+    <div class="view active" id="view-overview">
+      <div class="page-header">
+        <h2>Health Overview</h2>
+        <p id="overview-sub">Loading reports…</p>
+      </div>
+
+      <div class="year-tabs" id="year-tabs-overview"></div>
+
+      <div class="stat-grid" id="stat-grid"></div>
+
+      <div class="charts-grid">
+        <div class="chart-card">
+          <h3>Tests by Section</h3>
+          <div class="chart-wrap"><canvas id="chart-sections"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <h3>Status Breakdown <span id="status-subtitle" style="font-size:10px;font-weight:400;color:var(--muted)"></span></h3>
+          <div class="chart-wrap"><canvas id="chart-status"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Trends -->
+    <div class="view" id="view-trends">
+      <div class="page-header">
+        <h2>Trends Across Years</h2>
+        <p>Search for a metric to view its trend chart</p>
+      </div>
+
+      <!-- Search + group filter -->
+      <div class="trend-search-row">
+        <div class="trend-search-wrap">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="trend-search" placeholder="Search metric (e.g. TLC, Haemoglobin, SGPT…)" oninput="onTrendSearch()" />
+        </div>
+        <select class="trend-group-select" id="trend-group" onchange="onTrendSearch()">
+          <option value="all">All groups</option>
+          <option value="blood">Blood / CBC</option>
+          <option value="lipids">Lipids</option>
+          <option value="liver">Liver</option>
+          <option value="kidney">Kidney</option>
+          <option value="thyroid">Thyroid</option>
+          <option value="diabetes">Diabetes</option>
+          <option value="vitamins">Vitamins</option>
+          <option value="other">Other</option>
+        </select>
+      </div>
+
+      <!-- Grouped trend widgets -->
+      <div id="trend-widget-groups" class="trend-widget-groups-html"></div>
+
+      <!-- Trend chart (shown when a metric is selected) -->
+      <div class="trend-detail-card" id="trend-detail">
+        <div class="trend-detail-header">
+          <h3 id="trend-detail-title">—</h3>
+          <button class="close-btn" onclick="closeTrendDetail()">✕ Close</button>
+        </div>
+        <div class="chart-wrap tall"><canvas id="chart-trend"></canvas></div>
+      </div>
+    </div>
+
+    <!-- All Tests -->
+    <div class="view" id="view-tests">
+      <div class="page-header">
+        <h2>All Tests</h2>
+        <p>Browse every extracted test result</p>
+      </div>
+
+      <div class="year-tabs" id="year-tabs-tests"></div>
+
+      <div class="status-pills" id="status-pills"></div>
+      <div class="pills" id="section-pills"></div>
+
+      <div class="chart-card">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Test Name</th>
+                <th>Value</th>
+                <th>Unit</th>
+                <th>Reference</th>
+                <th>Status</th>
+                <th>Section</th>
+                <th>Date</th>
+              </tr>
+            </thead>
+            <tbody id="tests-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI Analysis -->
+    <div class="view" id="view-analysis">
+      <div class="page-header">
+        <h2>AI Health Analysis</h2>
+        <p>Powered by a local LLM via Ollama — your data never leaves your machine</p>
+      </div>
+
+      <div class="analysis-grid">
+
+        <!-- Anomaly / Flagged Values -->
+        <div class="analysis-card">
+          <h3>
+            Flagged &amp; Anomalous Values
+            <button class="refresh-btn" id="anomaly-refresh-btn" onclick="runAnalysis('anomaly', true)">↺ Re-run</button>
+          </h3>
+          <button class="analysis-run-btn" id="anomaly-run-btn" onclick="runAnalysis('anomaly', false)">
+            <span id="anomaly-btn-icon">▶</span> Run Analysis
+          </button>
+          <div id="anomaly-output" class="analysis-output">
+            <div class="analysis-placeholder">Click "Run Analysis" to analyse flagged values and out-of-range results across all years.</div>
+          </div>
+        </div>
+
+        <!-- Trend Analysis -->
+        <div class="analysis-card">
+          <h3>
+            Year-over-Year Trends
+            <button class="refresh-btn" id="trends-refresh-btn" onclick="runAnalysis('trends', true)">↺ Re-run</button>
+          </h3>
+          <button class="analysis-run-btn" id="trends-run-btn" onclick="runAnalysis('trends', false)">
+            <span id="trends-btn-icon">▶</span> Run Analysis
+          </button>
+          <div id="trends-output" class="analysis-output">
+            <div class="analysis-placeholder">Click "Run Analysis" to get an LLM interpretation of how your key metrics have changed year over year.</div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="chart-card" style="font-size:12px;color:var(--muted);padding:16px 24px;line-height:1.7">
+        <strong style="color:var(--text)">Privacy note:</strong>
+        Analysis runs locally on your machine using Ollama. No data is sent to any external server.
+        Results are cached in <code>outputs/analysis/</code> and reused on refresh. Click ↺ Re-run to force a fresh response.
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ─── State ───────────────────────────────────────────────────────────────────
+let ALL_DATA = {};       // { "2017": {...}, "2020": {...}, ... }
+let activeYear = null;
+let activeSection = "All";
+let activeStatus = "all";   // "all" | "normal" | "high" | "low"
+let activeView = "overview";
+let chartSections, chartStatus, chartTrend;
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+fetch("/api/data?t=" + Date.now())
+  .then(r => r.json())
+  .then(data => {
+    ALL_DATA = data;
+    const years = Object.keys(ALL_DATA).sort();
+    activeYear = years[years.length - 1]; // default to latest year
+
+    buildYearTabs(years);
+    initTrends();
+    render();
+  });
+
+// ─── Navigate to tests view with optional status filter ───────────────────────
+function goToTests(status) {
+  activeStatus = status || "all";
+  activeSection = "All";
+  activeView = "tests";
+  document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
+  document.querySelector('[data-view="tests"]').classList.add("active");
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+  document.getElementById("view-tests").classList.add("active");
+  render();
+}
+
+// ─── Navigation ───────────────────────────────────────────────────────────────
+document.querySelectorAll(".nav-item").forEach(el => {
+  el.addEventListener("click", () => {
+    document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
+    el.classList.add("active");
+    activeView = el.dataset.view;
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+    document.getElementById("view-" + activeView).classList.add("active");
+    render();
+  });
+});
+
+// ─── Year tabs ────────────────────────────────────────────────────────────────
+function buildYearTabs(years) {
+  ["year-tabs-overview", "year-tabs-tests"].forEach(id => {
+    const el = document.getElementById(id);
+    el.innerHTML = "";
+    years.forEach(y => {
+      const btn = document.createElement("button");
+      btn.className = "year-tab" + (y === activeYear ? " active" : "");
+      btn.textContent = y;
+      btn.onclick = () => {
+        activeYear = y;
+        activeSection = "All";
+        activeStatus = "all";
+        document.querySelectorAll(".year-tab").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".year-tab").forEach(b => { if (b.textContent === y) b.classList.add("active"); });
+        render();
+      };
+      el.appendChild(btn);
+    });
+  });
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function getYearTests(year) {
+  const d = ALL_DATA[year];
+  if (!d) return [];
+  return d.pages.flatMap(p =>
+    p.tests.map(t => ({ ...t, report_date: p.report_date, source_file: p.source_file }))
+  );
+}
+
+function parseRefRange(ref) {
+  // Returns [low, high] or null
+  if (!ref) return null;
+  const m = ref.match(/([\d.]+)\s*[-–]\s*([\d.]+)/);
+  if (m) return [parseFloat(m[1]), parseFloat(m[2])];
+  const lt = ref.match(/^[<≤]\s*([\d.]+)/);
+  if (lt) return [0, parseFloat(lt[1])];
+  const gt = ref.match(/^[>≥]\s*([\d.]+)/);
+  if (gt) return [parseFloat(gt[1]), parseFloat(gt[1]) * 2];
+  return null;
+}
+
+function classifyStatus(test) {
+  // Explicit flag from model
+  if (test.status && test.status.trim() !== "") {
+    const s = test.status.toLowerCase().trim();
+    if (s === "h" || s === "high" || s === "abnormal") return "high";
+    if (s === "l" || s === "low") return "low";
+    if (s === "n" || s === "normal") return "normal";
+  }
+  // Qualitative text values — cannot range-check
+  const val = test.value ? test.value.trim() : "";
+  if (!val || isNaN(parseFloat(val))) return "qualitative";
+  // Numeric but no reference range
+  const range = parseRefRange(test.reference_range);
+  if (!range) return "na";
+  const fval = parseFloat(val);
+  if (fval < range[0]) return "low";
+  if (fval > range[1]) return "high";
+  return "normal";
+}
+
+function statusBadge(status) {
+  const map = { normal: "Normal", high: "High", low: "Low", qualitative: "Text", na: "—" };
+  const cls = status === "qualitative" ? "na" : status;
+  return `<span class="badge ${cls}">${map[status] || "—"}</span>`;
+}
+
+function destroyChart(c) { if (c) c.destroy(); }
+
+const CHART_COLORS = ["#6c8fff","#a78bfa","#34d399","#fbbf24","#f87171","#38bdf8","#fb7185","#a3e635","#e879f9","#fdba74"];
+
+// ─── Render dispatcher ────────────────────────────────────────────────────────
+function render() {
+  if (activeView === "overview") renderOverview();
+  else if (activeView === "trends") { /* panels already rendered on init */ }
+  else if (activeView === "tests") renderTests();
+  else if (activeView === "analysis") renderAnalysis();
+}
+
+// ─── Overview ─────────────────────────────────────────────────────────────────
+function renderOverview() {
+  const d = ALL_DATA[activeYear];
+  if (!d) return;
+  const tests = getYearTests(activeYear);
+  const years = Object.keys(ALL_DATA).sort();
+
+  // Sub-header
+  const dates = [...new Set(d.pages.map(p => p.report_date).filter(Boolean))];
+  document.getElementById("overview-sub").textContent =
+    `${activeYear} · ${d.total_pages} pages · ${d.total_tests} tests · ${dates[0] || ""}`;
+
+  // Stats
+  const statusCounts = { normal: 0, high: 0, low: 0, qualitative: 0, na: 0 };
+  tests.forEach(t => statusCounts[classifyStatus(t)]++);
+  const sections = [...new Set(tests.map(t => t.section).filter(Boolean))];
+
+  document.getElementById("stat-grid").innerHTML = `
+    <div class="stat-card accent"><div class="label">Total Tests</div><div class="value">${d.total_tests}</div><div class="sub">${d.total_pages} pages</div></div>
+    <div class="stat-card green clickable" onclick="goToTests('normal')"><div class="label">Normal</div><div class="value">${statusCounts.normal}</div><div class="sub">within range ↗</div></div>
+    <div class="stat-card red clickable"   onclick="goToTests('high')">  <div class="label">High</div>  <div class="value">${statusCounts.high}</div>  <div class="sub">above range ↗</div></div>
+    <div class="stat-card yellow clickable" onclick="goToTests('low')"> <div class="label">Low</div>   <div class="value">${statusCounts.low}</div>   <div class="sub">below range ↗</div></div>
+    <div class="stat-card"><div class="label">Sections</div><div class="value" style="color:var(--accent2)">${sections.length}</div><div class="sub">test categories</div></div>
+    <div class="stat-card"><div class="label">Years</div><div class="value" style="color:var(--muted)">${years.length}</div><div class="sub">on record</div></div>
+  `;
+
+  // Section donut
+  const sectionCounts = {};
+  tests.forEach(t => { const s = t.section || "Other"; sectionCounts[s] = (sectionCounts[s] || 0) + 1; });
+  const topSections = Object.entries(sectionCounts).sort((a,b) => b[1]-a[1]).slice(0, 8);
+
+  destroyChart(chartSections);
+  chartSections = new Chart(document.getElementById("chart-sections"), {
+    type: "doughnut",
+    data: {
+      labels: topSections.map(([k]) => k.replace(/^DEPARTMENT OF /i, "").replace(/,.*$/, "").trim().slice(0, 30)),
+      datasets: [{ data: topSections.map(([,v]) => v), backgroundColor: CHART_COLORS, borderWidth: 0, hoverOffset: 6 }]
+    },
+    options: {
+      plugins: { legend: { position: "right", labels: { color: "#8892b0", font: { size: 11 }, boxWidth: 12 } } },
+      cutout: "65%",
+      maintainAspectRatio: false,
+    }
+  });
+
+  // Status bar — only numeric tests with a reference range
+  const numericTests = tests.filter(t => {
+    const s = classifyStatus(t);
+    return s !== "qualitative" && s !== "na";
+  });
+  const numericCounts = { normal: 0, high: 0, low: 0 };
+  numericTests.forEach(t => { const s = classifyStatus(t); if (s in numericCounts) numericCounts[s]++; });
+  const skipped = statusCounts.qualitative + statusCounts.na;
+  document.getElementById("status-subtitle").textContent =
+    `numeric tests only · ${skipped} qualitative/no-range excluded`;
+
+  destroyChart(chartStatus);
+  chartStatus = new Chart(document.getElementById("chart-status"), {
+    type: "bar",
+    data: {
+      labels: ["Normal", "High", "Low"],
+      datasets: [{
+        data: [numericCounts.normal, numericCounts.high, numericCounts.low],
+        backgroundColor: ["#34d399","#f87171","#fbbf24"],
+        borderRadius: 6, borderSkipped: false,
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: "#8892b0" }, grid: { color: "#1e2235" } },
+        y: { ticks: { color: "#8892b0" }, grid: { color: "#1e2235" }, beginAtZero: true }
+      },
+      onHover: (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; },
+      onClick: (e, els) => {
+        if (!els.length) return;
+        const statusMap = ["normal", "high", "low"];
+        goToTests(statusMap[els[0].index]);
+      },
+      maintainAspectRatio: false,
+    }
+  });
+
+
+
+}
+
+// ─── Trends ───────────────────────────────────────────────────────────────────
+
+// Priority groups — defines panels and display order
+const METRIC_GROUPS = [
+  { key: "blood", icon: "🩸", label: "Blood / CBC", tests: [
+    "Haemoglobin (Hb)", "TLC (Total Leucocyte Count)", "RBC Count",
+    "Platelet Count", "Packed Cell Volume", "MCV", "MCH", "MCHC",
+    "RDW-SD", "Erythrocyte Sedimentation Rate (ESR)",
+    "Neutrophil", "Lymphocyte", "Eosinophils", "Monocytes",
+  ]},
+  { key: "lipids", icon: "🫀", label: "Lipid Profile", tests: [
+    "Total Cholesterol", "Triglyceride", "HDL Cholesterol",
+    "LDL Cholesterol, Direct", "VLDL Cholesterol", "Non-HDL Cholesterol",
+    "Total / HDL Cholesterol Ratio", "LDL-D/HDL Cholesterol Ratio",
+    "Lipoprotein a (Lp-a)", "Apolipoprotein A1 (Apo A1)", "Apolipoprotein B (Apo B)",
+  ]},
+  { key: "liver", icon: "🫁", label: "Liver Function", tests: [
+    "SGPT (ALT), Serum", "SGOT (AST), Serum", "ALT/AST Ratio",
+    "Bilirubin, Total", "Bilirubin, Direct", "Bilirubin, Indirect",
+    "Alkaline Phosphatase (ALP), Serum", "ALP (Alkaline Phosphatase), Serum",
+    "Gamma Glutamyl Transferase (GGT)", "GGT (Gamma Glutamyl Transferase)",
+    "Protein, Total", "Albumin", "Globulin", "A/G Ratio",
+  ]},
+  { key: "kidney", icon: "🫘", label: "Kidney Function", tests: [
+    "Creatinine", "Urea, Blood", "Blood Urea Nitrogen (BUN)",
+    "Uric Acid, Serum", "Sodium, Serum", "Potassium, Serum",
+    "Chloride", "Calcium, Serum", "Phosphorous",
+    "BUN / Creatinine Ratio", "Microalbumin Urine, Spot",
+  ]},
+  { key: "thyroid", icon: "🦋", label: "Thyroid", tests: [
+    "Thyroid Stimulating Hormone (TSH)", "TSH Ultra Sensitive",
+    "Free Triiodothyronine (FT3)", "Free Thyroxine (FT4)",
+  ]},
+  { key: "diabetes", icon: "🍬", label: "Diabetes / Glucose", tests: [
+    "Blood Glucose Fasting", "HbA1c (Glycated Haemoglobin)",
+    "HbA1c (Glycated Haemoglobin) (HPLC Method)", "Mean Plasma Glucose",
+    "Mean Plasma Glucose (Whole Blood, Calculated)",
+  ]},
+  { key: "vitamins", icon: "💊", label: "Vitamins & Iron", tests: [
+    "Vitamin D, 25 Hydroxy", "Vitamin B12 Level",
+    "FERRITIN SERUM", "Iron, Serum", "IRON, Serum",
+    "Total Iron Binding Capacity", "Total Iron Binding capacity",
+    "Transferrin Saturation", "Unsaturated Iron Binding Capacity",
+  ]},
+];
+
+// Build a flat lookup: test name → group key
+const TEST_TO_GROUP = {};
+METRIC_GROUPS.forEach(g => g.tests.forEach(t => { TEST_TO_GROUP[t] = g.key; }));
+
+function normalizeTestName(name) {
+  return name.replace(/\s+/g, " ").trim();
+}
+
+// Collect all numeric tests with their data points across years
+function buildAllTestData() {
+  const map = {};  // name → [{year, date, value, unit, ref}]
+  Object.entries(ALL_DATA).forEach(([year, d]) => {
+    d.pages.forEach(page => {
+      page.tests.forEach(t => {
+        const val = parseFloat(String(t.value || "").replace(/,/g, ""));
+        if (!t.name || isNaN(val)) return;
+        const key = normalizeTestName(t.name);
+        if (!map[key]) map[key] = [];
+        map[key].push({ year, date: page.report_date || year, value: val, unit: t.unit || "", ref: t.reference_range || "" });
+      });
+    });
+  });
+  return map;
+}
+
+// Sort by parsed date so "31-Aug-2022" comes before "22 Nov 2023" (avoids reversed trend)
+function sortPointsByDate(pts) {
+  return [...pts].sort((a, b) => {
+    const tA = new Date(a.date).getTime();
+    const tB = new Date(b.date).getTime();
+    if (!Number.isNaN(tA) && !Number.isNaN(tB)) return tA - tB;
+    return a.date.localeCompare(b.date);
+  });
+}
+
+// One point per year (latest in each year) so the trend chart shows each year as a distinct point
+function onePointPerYear(pts) {
+  const byYear = {};
+  sortPointsByDate(pts).forEach(p => {
+    const existing = byYear[p.year];
+    if (!existing || new Date(p.date).getTime() > new Date(existing.date).getTime())
+      byYear[p.year] = p;
+  });
+  return Object.keys(byYear).sort((a, b) => Number(a) - Number(b)).map(y => byYear[y]);
+}
+
+let ALL_TEST_DATA = {};
+
+function initTrends() {
+  ALL_TEST_DATA = buildAllTestData();
+  renderTrendWidgetGroups();
+}
+
+function renderPriorityPanels() {
+  const container = document.getElementById("priority-panels");
+  container.innerHTML = "";
+
+  METRIC_GROUPS.forEach(group => {
+    // Only show tests that have data
+    const tests = group.tests.filter(name => {
+      const pts = ALL_TEST_DATA[name];
+      return pts && pts.length > 0;
+    });
+    if (tests.length === 0) return;
+
+    const panel = document.createElement("div");
+    panel.className = "priority-panel";
+    panel.innerHTML = `
+      <div class="priority-panel-header">
+        <span class="priority-panel-icon">${group.icon}</span>
+        <span class="priority-panel-title">${group.label}</span>
+      </div>
+      <div class="metric-rows">
+        ${tests.map(name => buildMetricRowHTML(name)).join("")}
+      </div>
+    `;
+    container.appendChild(panel);
+  });
+
+  // Wire up click events
+  container.querySelectorAll(".metric-row").forEach(row => {
+    row.addEventListener("click", () => showTrendDetail(row.dataset.test));
+  });
+}
+
+function buildMetricRowHTML(name) {
+  const pts = ALL_TEST_DATA[name];
+  if (!pts || pts.length === 0) return "";
+  const sorted = sortPointsByDate(pts);
+  const latest = sorted[sorted.length - 1];
+  const prev   = sorted.length > 1 ? sorted[sorted.length - 2] : null;
+
+  const status = classifyStatus({ value: String(latest.value), reference_range: latest.ref, status: "" });
+  const valColor = status === "high" ? "var(--red)" : status === "low" ? "var(--yellow)" : "var(--green)";
+
+  let trendArrow = "", trendClass = "flat";
+  if (prev) {
+    const diff = latest.value - prev.value;
+    const pct  = Math.abs(diff / prev.value * 100);
+    if (pct > 3) {
+      trendArrow = diff > 0 ? `↑ ${pct.toFixed(0)}%` : `↓ ${pct.toFixed(0)}%`;
+      // for most metrics: up = worse (red), except HDL, Hb, Albumin, Vitamins
+      const upIsGood = ["HDL Cholesterol","Apolipoprotein A1 (Apo A1)","Haemoglobin (Hb)","TLC (Total Leucocyte Count)","RBC Count","Platelet Count","Packed Cell Volume","MCV","MCH","MCHC","RDW-SD","Erythrocyte Sedimentation Rate (ESR)","Neutrophil","Lymphocyte","Eosinophils","Monocytes","Albumin","Protein, Total","Globulin","A/G Ratio","Sodium, Serum","Potassium, Serum","Chloride","Calcium, Serum","Phosphorous","Free Triiodothyronine (FT3)","Free Thyroxine (FT4)","Vitamin D, 25 Hydroxy","Vitamin B12 Level","FERRITIN SERUM","Iron, Serum","IRON, Serum","Total Iron Binding Capacity","Total Iron Binding capacity","Transferrin Saturation","Absolute Neutrophil Count","Absolute Lymphocyte Count","Absolute Eosinophil Count","Absolute Monocyte Count","Absolute Basophil Count"].includes(name);
+      trendClass = diff > 0 ? (upIsGood ? "down" : "up") : (upIsGood ? "up" : "down");
+    }
+  }
+
+  const yearsAvail = [...new Set(pts.map(p => p.year))].sort().join(", ");
+  const shortName  = name.length > 32 ? name.slice(0, 30) + "…" : name;
+
+  return `<div class="metric-row" data-test="${escHtml(name)}" title="${escHtml(name)} · Available: ${yearsAvail}">
+    <span class="metric-dot ${status}"></span>
+    <span class="metric-name">${escHtml(shortName)}</span>
+    <span class="metric-vals">
+      <span class="metric-latest" style="color:${valColor}">${latest.value}</span>
+      <span class="metric-unit">${escHtml(latest.unit)}</span>
+      ${trendArrow ? `<span class="metric-trend ${trendClass}">${trendArrow}</span>` : ""}
+    </span>
+  </div>`;
+}
+
+function showTrendDetail(testName) {
+  const pts = ALL_TEST_DATA[testName];
+  if (!pts) return;
+
+  document.getElementById("trend-detail").classList.add("visible");
+  document.getElementById("trend-detail-title").textContent =
+    testName + (pts[0].unit ? ` (${pts[0].unit})` : "");
+
+  const chartPoints = onePointPerYear(pts);
+  const range   = parseRefRange(chartPoints[0].ref);
+  const xLabels = chartPoints.map(p => p.year);
+
+  const datasets = [{
+    label: testName,
+    data: chartPoints.map(p => ({ x: p.year, y: p.value })),
+    borderColor: "#6c8fff", backgroundColor: "rgba(108,143,255,0.1)",
+    pointBackgroundColor: chartPoints.map(p => {
+      const s = classifyStatus({ value: String(p.value), reference_range: p.ref, status: "" });
+      return s === "high" ? "#f87171" : s === "low" ? "#fbbf24" : "#34d399";
+    }),
+    pointRadius: 6, pointHoverRadius: 9,
+    tension: 0.35, fill: false,
+  }];
+
+  if (range) {
+    datasets.push({
+      label: "Upper limit", borderDash: [6, 4], borderColor: "rgba(248,113,113,0.5)",
+      data: chartPoints.map(p => ({ x: p.year, y: range[1] })),
+      pointRadius: 0, fill: false,
+    });
+    datasets.push({
+      label: "Lower limit", borderDash: [6, 4], borderColor: "rgba(251,191,36,0.5)",
+      data: chartPoints.map(p => ({ x: p.year, y: range[0] })),
+      pointRadius: 0, fill: false,
+    });
+  }
+
+  destroyChart(chartTrend);
+  const unit = pts[0].unit || "";
+  chartTrend = new Chart(document.getElementById("chart-trend"), {
+    type: "line",
+    data: { labels: xLabels, datasets },
+    options: {
+      parsing: false,
+      plugins: {
+        legend: { labels: { color: "#8892b0", font: { size: 11 } } },
+        tooltip: {
+          callbacks: {
+            title: (items) => {
+              if (!items || !items.length) return "";
+              const p = chartPoints[items[0].dataIndex];
+              return p ? p.year + " · " + p.date : "";
+            },
+            label: (ctx) => " " + ctx.parsed.y + " " + unit
+          }
+        }
+      },
+      scales: {
+        x: { type: "category", ticks: { color: "#8892b0", maxRotation: 0 }, grid: { color: "#1e2235" } },
+        y: { ticks: { color: "#8892b0" }, grid: { color: "#1e2235" } }
+      },
+      maintainAspectRatio: false,
+    },
+    plugins: [{
+      id: "dataLabels",
+      afterDatasetsDraw(chart) {
+        const ctx = chart.ctx;
+        const meta = chart.getDatasetMeta(0);
+        if (!meta || !meta.data || !chartPoints.length) return;
+        ctx.font = "11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        chartPoints.forEach((p, i) => {
+          const pt = meta.data[i];
+          if (!pt) return;
+          const label = (p.value + " " + unit).trim();
+          ctx.fillStyle = "#8892b0";
+          ctx.fillText(label, pt.x, pt.y - 8);
+        });
+      }
+    }]
+  });
+
+  // Scroll chart into view
+  document.getElementById("trend-detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function closeTrendDetail() {
+  document.getElementById("trend-detail").classList.remove("visible");
+  destroyChart(chartTrend);
+}
+
+// Search: show list of metrics (no table). Click to open chart.
+function onTrendSearch() {
+  const q     = document.getElementById("trend-search").value.toLowerCase().trim();
+  const group = document.getElementById("trend-group").value;
+  const resultsEl = document.getElementById("trend-search-results");
+
+  const allNames = Object.keys(ALL_TEST_DATA).filter(n => (ALL_TEST_DATA[n] || []).length >= 2);
+  let filtered = allNames.filter(name => {
+    const matchQ = !q || name.toLowerCase().includes(q);
+    const matchG = group === "all" || (TEST_TO_GROUP[name] === group) || (group === "other" && !TEST_TO_GROUP[name]);
+    return matchQ && matchG;
+  }).sort();
+
+  const limit = q ? 40 : 60;
+  filtered = filtered.slice(0, limit);
+
+  if (filtered.length === 0) {
+    resultsEl.innerHTML = `<div class="trend-pick-hint">No metrics match. Try a different search or group.</div>`;
+    resultsEl.style.display = "";
+    return;
+  }
+
+  resultsEl.innerHTML = `
+    <p class="trend-pick-hint">Select a metric to view its trend</p>
+    <ul class="trend-pick-ul">
+      ${filtered.map(name => `<li><button type="button" class="trend-pick-btn" onclick="showTrendDetail('${escHtml(name).replace(/'/g, "\\'")}')">${escHtml(name)}</button></li>`).join("")}
+    </ul>
+  `;
+  resultsEl.style.display = "";
+}
+
+// ─── All Tests ────────────────────────────────────────────────────────────────
+function renderTests() {
+  const tests = getYearTests(activeYear);
+
+  // Status pills
+  const statusPillsEl = document.getElementById("status-pills");
+  const statusOptions = [
+    { key: "all",    label: "All" },
+    { key: "normal", label: "Normal" },
+    { key: "high",   label: "High" },
+    { key: "low",    label: "Low" },
+  ];
+  statusPillsEl.innerHTML = statusOptions.map(o =>
+    `<button class="status-pill${o.key === activeStatus ? " active" : ""}" data-status="${o.key}">${o.label}</button>`
+  ).join("");
+  statusPillsEl.querySelectorAll(".status-pill").forEach(btn => {
+    btn.addEventListener("click", () => {
+      activeStatus = btn.dataset.status;
+      statusPillsEl.querySelectorAll(".status-pill").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderTestRows(tests);
+    });
+  });
+
+  // Section pills
+  const sections = ["All", ...new Set(tests.map(t => t.section).filter(Boolean))].sort();
+  const pillsEl = document.getElementById("section-pills");
+  pillsEl.innerHTML = sections.map(s =>
+    `<button class="pill${s === activeSection ? " active" : ""}" data-section="${s}">${s.replace(/^DEPARTMENT OF /i,"").replace(/,.*$/, "").trim()}</button>`
+  ).join("");
+  pillsEl.querySelectorAll(".pill").forEach(btn => {
+    btn.addEventListener("click", () => {
+      activeSection = btn.dataset.section;
+      pillsEl.querySelectorAll(".pill").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderTestRows(tests);
+    });
+  });
+
+  renderTestRows(tests);
+}
+
+function renderTestRows(tests) {
+  let filtered = activeSection === "All" ? tests : tests.filter(t => t.section === activeSection);
+  if (activeStatus !== "all") {
+    filtered = filtered.filter(t => classifyStatus(t) === activeStatus);
+  }
+  const tbody = document.getElementById("tests-tbody");
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:32px">No tests found</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = filtered.map(t => {
+    const status = classifyStatus(t);
+    return `<tr>
+      <td><strong>${escHtml(t.name)}</strong></td>
+      <td style="font-weight:600">${escHtml(t.value)}</td>
+      <td style="color:var(--muted)">${escHtml(t.unit)}</td>
+      <td style="color:var(--muted);font-size:12px">${escHtml(t.reference_range)}</td>
+      <td>${statusBadge(status)}</td>
+      <td style="color:var(--muted);font-size:12px">${escHtml((t.section || "").replace(/^DEPARTMENT OF /i,"").replace(/,.*$/,"").trim().slice(0,30))}</td>
+      <td style="color:var(--muted);font-size:12px">${escHtml(t.report_date)}</td>
+    </tr>`;
+  }).join("");
+}
+
+function escHtml(s) {
+  if (!s) return "";
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+// ─── AI Analysis ──────────────────────────────────────────────────────────────
+const analysisState = { anomaly: null, trends: null };
+
+function renderAnalysis() {
+  // Restore cached results if already loaded this session
+  if (analysisState.anomaly) showAnalysisResult("anomaly", analysisState.anomaly.result, analysisState.anomaly.cached);
+  if (analysisState.trends)  showAnalysisResult("trends",  analysisState.trends.result,  analysisState.trends.cached);
+}
+
+function runAnalysis(type, forceRefresh) {
+  const runBtn     = document.getElementById(type + "-run-btn");
+  const outputEl   = document.getElementById(type + "-output");
+  const iconEl     = document.getElementById(type + "-btn-icon");
+  const refreshBtn = document.getElementById(type + "-refresh-btn");
+
+  runBtn.disabled = true;
+  refreshBtn.disabled = true;
+  iconEl.textContent = "…";
+  outputEl.innerHTML = `<div class="loading"><div class="spinner"></div> Running analysis — this may take 30–90 seconds…</div>`;
+
+  const url = forceRefresh
+    ? `/api/analysis/refresh/${type}`
+    : `/api/analysis/${type}`;
+  const method = forceRefresh ? "POST" : "GET";
+
+  fetch(url, { method })
+    .then(r => r.json())
+    .then(data => {
+      if (data.error) {
+        outputEl.innerHTML = `<div style="color:var(--red);padding:20px">${escHtml(data.error)}</div>`;
+      } else {
+        analysisState[type] = data;
+        showAnalysisResult(type, data.result, data.cached);
+      }
+    })
+    .catch(err => {
+      outputEl.innerHTML = `<div style="color:var(--red);padding:20px">Request failed: ${escHtml(String(err))}</div>`;
+    })
+    .finally(() => {
+      runBtn.disabled = false;
+      refreshBtn.disabled = false;
+      iconEl.textContent = "▶";
+    });
+}
+
+function showAnalysisResult(type, text, cached) {
+  const outputEl = document.getElementById(type + "-output");
+  const runBtn   = document.getElementById(type + "-run-btn");
+  // Convert simple markdown-ish headings and bullets to HTML
+  const html = markdownToHtml(text);
+  const cachedBadge = cached ? `<span class="cache-badge">cached</span>` : "";
+  outputEl.innerHTML = cachedBadge + html;
+  runBtn.textContent = "✓ Done";
+  runBtn.style.opacity = ".6";
+}
+
+function markdownToHtml(text) {
+  return escHtml(text)
+    // Bold
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    // Headings (### ## #)
+    .replace(/^### (.+)$/gm, "<h3>$1</h3>")
+    .replace(/^## (.+)$/gm, "<h2>$1</h2>")
+    .replace(/^# (.+)$/gm, "<h1>$1</h1>")
+    // Bullets
+    .replace(/^[-•] (.+)$/gm, "<li>$1</li>")
+    .replace(/(<li>.*<\/li>\n?)+/g, m => `<ul>${m}</ul>`)
+    // Numbered list items
+    .replace(/^\d+\. (.+)$/gm, "<li>$1</li>")
+    // Double newlines → paragraphs
+    .replace(/\n{2,}/g, "\n\n");
+}
+</script>
+</body>
+</html>

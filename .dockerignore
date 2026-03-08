@@ -1,0 +1,19 @@
+# Dependencies and generated data
+.venv
+venv
+env
+__pycache__
+*.pyc
+.pytest_cache
+node_modules
+dashboard/frontend/dist
+outputs
+reports
+.env
+.env.local
+*.log
+.git
+.gitignore
+.dockerignore
+README.md
+*.md
