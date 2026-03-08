@@ -168,6 +168,9 @@ Each `outputs/<profile>/<year>/results.json` looks like:
 
 The dashboard is a **React + Vite** frontend and **Flask** API. The home screen uses **large tabs** (Overview, Add Reports, Trends, All Tests, **AI Analysis**). **AI Analysis** is highlighted as the featured tab. There is no left sidebar — navigation and the **Profile** dropdown live in the top header.
 
+![Dashboard Overview](docs/screenshots/overview.png)  
+*Overview tab: health area scores, priority items to discuss with your doctor, and plain-language explanations. (Screenshot shows sample data.)*
+
 ### Start (development)
 
 1. **Flask API (port 5050)** — from project root with venv active:
