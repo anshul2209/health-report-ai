@@ -11,11 +11,11 @@ Qwen2.5-VL (Ollama)   (local vision LLM — no internet required)
         ↓
 Structured JSON        (every test: name · value · unit · range · status)
         ↓
-  outputs/<year>/results.json   ←  your private database
+  outputs/<profile>/<year>/results.json   ←  your private database
         ↓
   React + Flask dashboard   (trends, search, status badges, AI analysis)
         ↓
-  Optional: upload reports from the UI → run extraction → refresh
+  Add Reports tab: upload images → year detected from report → process → refresh
 ```
 
 ---
@@ -79,45 +79,50 @@ Open [http://localhost:3000](http://localhost:3000). The Vite dev server proxies
 The pipeline uses **images** (`.png`, `.jpg`, `.jpeg`). Convert PDFs to one image per page if needed.
 
 **Option 1 — Drop files in the dashboard**  
-Use the **Add Reports** tab: drag-and-drop or select images. The app detects the report date from each image (via Ollama), saves them under `reports/<profile>/<year>/`, and you can list or delete them. Use the **Process reports** button to extract and refresh the dashboard.
+Use the **Add Reports** tab: drag-and-drop or select images. The app **detects the report year from each image** (via the vision model), saves them under `reports/<profile>/<year>/`, and shows an **Uploaded reports** list where you can **preview (click to zoom)** and **delete** files. Use **Process reports & refresh dashboard** to run extraction for the current profile and refresh the dashboard.
 
 **Option 2 — Place files manually**  
 Put images in `reports/<profile>/<year>/` (e.g. `reports/default/2024/`):
 
 ```
 reports/
-├── 2022/
-│   ├── page_01.jpeg
-│   └── page_02.jpeg
-└── 2024/
-    └── full_report.jpeg
+├── default/
+│   ├── 2022/
+│   │   ├── page_01.jpeg
+│   │   └── page_02.jpeg
+│   └── 2024/
+│       └── full_report.jpeg
 ```
 
 **PDF → images (macOS):**  
-`sips -s format jpeg input.pdf --out reports/2024/`  
+`sips -s format jpeg input.pdf --out reports/default/2024/`  
 Or [ImageMagick](https://imagemagick.org):  
-`magick convert -density 200 report.pdf reports/2024/page_%02d.jpeg`
+`magick convert -density 200 report.pdf reports/default/2024/page_%02d.jpeg`
 
 ---
 
 ## Running the extraction pipeline
 
 ```bash
+# All profiles (default: "default")
 python3 main.py
+
+# Specific profile
+PROFILE=divya python3 main.py
 ```
 
 The pipeline:
 
-1. Finds all `reports/<year>/` folders.
+1. Finds all `reports/<profile>/<year>/` folders for the selected profile.
 2. For each image: encodes it, sends it to Qwen2.5-VL via Ollama, parses the JSON.
-3. Writes `outputs/<year>/results.json` with every extracted test.
+3. Writes `outputs/<profile>/<year>/results.json` with every extracted test.
 
 Example log:
 
 ```
 INFO  Starting health report pipeline
 INFO  Found 3 year(s): 2022, 2023, 2024
-INFO  Found 7 image(s) in reports/2024
+INFO  Found 7 image(s) in reports/default/2024
 INFO  Extracted 42 test(s) from page_01.jpeg
 ...
 INFO  Pipeline complete — 3 year(s), 21 page(s), 310 test(s) extracted
@@ -127,7 +132,7 @@ INFO  Pipeline complete — 3 year(s), 21 page(s), 310 test(s) extracted
 
 ## Output format
 
-Each `outputs/<year>/results.json` looks like:
+Each `outputs/<profile>/<year>/results.json` looks like:
 
 ```json
 {
@@ -161,7 +166,7 @@ Each `outputs/<year>/results.json` looks like:
 
 ## Dashboard
 
-The dashboard is a **React + Vite** frontend and **Flask** API.
+The dashboard is a **React + Vite** frontend and **Flask** API. The home screen uses **large tabs** (Overview, Add Reports, Trends, All Tests, **AI Analysis**). **AI Analysis** is highlighted as the featured tab. There is no left sidebar — navigation and the **Profile** dropdown live in the top header.
 
 ### Start (development)
 
@@ -182,17 +187,17 @@ Open [http://localhost:3000](http://localhost:3000). If you see `ModuleNotFoundE
 
 ### Profiles
 
-Data is organised by **profile**: each profile has its own `reports/<profile>/<year>/` and `outputs/<profile>/<year>/`. Use the **Profile** dropdown in the sidebar to switch (e.g. different people or datasets). **+ New profile…** creates one; the selected profile is stored in the browser. No PIN or login. CLI: `PROFILE=name python3 main.py` or `python3 analyse.py --profile name`.
+Data is organised by **profile**: each profile has its own `reports/<profile>/<year>/` and `outputs/<profile>/<year>/`. Use the **Profile** dropdown in the top-right of the dashboard to switch (e.g. different people or datasets). **+ New profile…** creates one; the selected profile is stored in the browser. No PIN or login. CLI: `PROFILE=name python3 main.py` or `python3 analyse.py --profile name`.
 
 ### Tabs
 
 | Tab | What you see |
 |-----|----------------|
 | **Overview** | Summary stats, section breakdown, status distribution (Normal / High / Low). Click a stat to jump to filtered tests. |
-| **Add Reports** | Upload report images (drag-and-drop or pick). Year is detected from each report; files go to `reports/<profile>/<year>/`. Use the sidebar Profile dropdown to switch datasets. Process reports from the UI to refresh. |
+| **Add Reports** | Upload report images (drag-and-drop or pick). **Year is detected from each report**; files go to `reports/<profile>/<year>/`. **Uploaded reports** list: click an image to **zoom in a modal**, or **delete**. **Process reports & refresh dashboard** runs extraction for the current profile. |
 | **Trends** | Panels for key groups (Blood, Lipids, Liver, Kidney, Thyroid, Diabetes, Vitamins). Search and filters. Click a metric for a trend chart with reference bands. |
 | **All Tests** | Year tabs, status and section filters, sortable table with status badges. |
-| **AI Analysis** | LLM interpretation of your results (flagged values and multi-year trends), cached locally. Follow-up Q&A in chat. |
+| **AI Analysis** | *(Highlighted on the home screen.)* LLM interpretation of your results (flagged values and multi-year trends), cached locally. Follow-up Q&A in chat. |
 
 ### Production build and deployment
 
@@ -219,7 +224,7 @@ Flask serves the built app from `dashboard/frontend/dist/` and the API. Use a re
 docker compose up -d --build
 ```
 
-Open http://localhost:5050. Data is in `./outputs` and `./reports`. For AI analysis, set `OLLAMA_BASE_URL` in `.env` (e.g. `http://host.docker.internal:11434` if Ollama runs on the host, or `http://ollama:11434` with `docker compose --profile ollama up`).
+Open http://localhost:5050. Data is in `./outputs` and `./reports` (per profile). For AI analysis, set `OLLAMA_BASE_URL` in `.env` (e.g. `http://host.docker.internal:11434` if Ollama runs on the host, or `http://ollama:11434` with `docker compose --profile ollama up`).
 
 ---
 
@@ -252,7 +257,7 @@ python3 analyse.py --anomaly   # flagged values only
 python3 analyse.py --trends     # trends only
 ```
 
-Results are saved under `outputs/analysis/` (git-ignored). The dashboard caches and reuses them.
+Results are saved under `outputs/<profile>/analysis/` (git-ignored). The dashboard caches and reuses them.
 
 The analysis model defaults to `llama3.2`. Set `ANALYSIS_MODEL` in `.env` to use another Ollama text model (`mistral`, `gemma3`, `qwen2.5`, etc.).
 
@@ -278,7 +283,7 @@ For extraction you can use any Ollama-compatible vision model; for analysis, any
 
 ## Debugging
 
-If the vision model returns something that can’t be parsed as JSON, the raw response is saved under `outputs/<year>/debug/<filename>_raw.txt`.
+If the vision model returns something that can’t be parsed as JSON, the raw response is saved under `outputs/<profile>/<year>/debug/<filename>_raw.txt`.
 
 ---
 
@@ -310,11 +315,11 @@ health-report-ai/
 │           ├── types.ts
 │           ├── globals.css
 │           ├── hooks/useHealthData.ts
-│           ├── components/   # Sidebar, Logo, YearTabs, StatusBadge, AnalysisChat
+│           ├── components/   # HomeTabs, Logo, YearTabs, StatusBadge, AnalysisChat
 │           ├── utils/        # classify, metricGroups, dateSort, healthScore, etc.
 │           └── views/        # Overview, DataIngest, Trends, AllTests, AIAnalysis
-├── reports/                  # Report images (git-ignored contents)
-├── outputs/                  # results.json and analysis cache (git-ignored contents)
+├── reports/                  # Report images per profile (git-ignored contents)
+├── outputs/                  # results.json and analysis cache per profile (git-ignored contents)
 ├── main.py                   # Extraction pipeline entry point
 ├── analyse.py                # Standalone analysis entry point
 ├── requirements.txt
@@ -350,10 +355,12 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on push/PR to `main`:
 Pull requests are welcome. Possible improvements:
 
 - [x] LLM-powered analysis / anomaly detection (local, via Ollama)
-- [x] Upload reports from the dashboard (Add Reports)
+- [x] Upload reports from the dashboard (Add Reports); year detected from report image
+- [x] Browse uploaded reports: preview (zoom modal), delete
+- [x] Big home tabs; AI Analysis highlighted
 - [ ] PDF → image conversion in-app (e.g. pymupdf or pdf2image)
 - [ ] SQLite (or similar) for richer querying
-- [ ] Multi-patient support
+- [x] Multi-profile support
 - [ ] Export to CSV / spreadsheet
 
 ---
