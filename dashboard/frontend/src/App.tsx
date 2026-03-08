@@ -55,7 +55,9 @@ export default function App() {
     setProfileState(p)
     try {
       localStorage.setItem(PROFILE_STORAGE_KEY, p)
-    } catch {}
+    } catch {
+      // ignore storage errors
+    }
   }, [])
 
   const { data, loading, error } = useHealthData(profile)

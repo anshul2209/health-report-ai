@@ -31,8 +31,33 @@ export function useHealthData(profile: string): HealthDataResult {
   }, [profile])
 
   useEffect(() => {
-    fetchData()
-  }, [fetchData])
+    let cancelled = false
+    const url = `/api/data?t=${Date.now()}&profile=${encodeURIComponent(profile)}`
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setLoading(true)
+        setError(null)
+      }
+    })
+    fetch(url)
+      .then(r => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+        return r.json() as Promise<AllData>
+      })
+      .then(d => {
+        if (!cancelled) {
+          setData(d)
+          setLoading(false)
+        }
+      })
+      .catch(e => {
+        if (!cancelled) {
+          setError(String(e))
+          setLoading(false)
+        }
+      })
+    return () => { cancelled = true }
+  }, [profile])
 
   useEffect(() => {
     const onRefresh = () => fetchData()

@@ -86,7 +86,7 @@ export default function DataIngest({ profile }: DataIngestProps) {
     } finally {
       setUploading(false)
     }
-  }, [fetchReports])
+  }, [fetchReports, profile])
 
   const onDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault()
